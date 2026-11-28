@@ -1339,6 +1339,11 @@ fn select_version(data: &str, ecl: EcLevel) -> Result<(usize, Vec<Segment>), Str
         return Err("No input text".to_string());
     }
 
+    // A longer string cannot fit in any QR code. Stop before the segment graph.
+    if data.len() > get_capacity(40, ecl, Some(Mode::Numeric)) {
+        return Err("The amount of data is too big to be stored in a QR Code".to_string());
+    }
+
     // Estimate version from the raw (non-optimized) segments.
     let raw_segments = raw_split(data);
     let estimated_version = get_best_version_for_data(&raw_segments, ecl);

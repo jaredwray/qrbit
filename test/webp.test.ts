@@ -247,7 +247,7 @@ describe("WebP Caching", () => {
 
 		expect(webp1).toEqual(webp2);
 
-		const cacheKey = await qr.generateCacheKey("napi-webp-90");
+		const cacheKey = await qr.generateCacheKey("napi-webp");
 		expect(qr.cache).toBeDefined();
 		expect(qr.cache).toBeInstanceOf(Cacheable);
 		const has = await qr.cache?.has(cacheKey);
@@ -263,29 +263,23 @@ describe("WebP Caching", () => {
 
 		expect(webp1).toEqual(webp2);
 
-		const cacheKey = await qr.generateCacheKey("napi-webp-90");
+		const cacheKey = await qr.generateCacheKey("napi-webp");
 		expect(qr.cache).toBeDefined();
 		expect(qr.cache).toBeInstanceOf(Cacheable);
 		const has = await qr.cache?.has(cacheKey);
 		expect(has).toBe(false);
 	});
 
-	it("should cache different quality keys separately", async () => {
+	it("uses one cache entry for every WebP quality", async () => {
 		const text = faker.internet.url();
 		const qr = new QrBit({ text });
 
-		await qr.toWebp({ quality: 90 });
-		await qr.toWebp({ quality: 60 });
+		const first = await qr.toWebp({ quality: 90 });
+		const second = await qr.toWebp({ quality: 60 });
 
-		// Both should be cached with different keys
-		const cacheKey90 = await qr.generateCacheKey("napi-webp-90");
-		const cacheKey60 = await qr.generateCacheKey("napi-webp-60");
-
-		const has90 = await qr.cache?.has(cacheKey90);
-		const has60 = await qr.cache?.has(cacheKey60);
-
-		expect(has90).toBe(true);
-		expect(has60).toBe(true);
+		expect(first).toEqual(second);
+		const cacheKey = await qr.generateCacheKey("napi-webp");
+		expect(await qr.cache?.has(cacheKey)).toBe(true);
 	});
 
 	it("should use cache instance when provided", async () => {
@@ -295,7 +289,7 @@ describe("WebP Caching", () => {
 
 		await qr.toWebp();
 
-		const cacheKey = await qr.generateCacheKey("napi-webp-90");
+		const cacheKey = await qr.generateCacheKey("napi-webp");
 		const has = await cache.has(cacheKey);
 		expect(has).toBe(true);
 	});

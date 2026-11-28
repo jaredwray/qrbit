@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -10,6 +11,9 @@ type Route = {
 	status?: number;
 	redirect?: string;
 	delay?: number;
+	drip?: boolean;
+	written?: number;
+	closed?: boolean;
 };
 
 const png = fs.readFileSync("test/fixtures/test_logo_small.png");
@@ -41,6 +45,17 @@ const handle: http.RequestListener = (request, response) => {
 	const send = () => {
 		if (!route) {
 			response.writeHead(404).end("not found");
+		} else if (route.drip) {
+			const headers = route.redirect ? { location: route.redirect } : undefined;
+			response.writeHead(route.status ?? (route.redirect ? 302 : 200), headers);
+			const timer = setInterval(() => {
+				route.written = (route.written ?? 0) + 8192;
+				response.write(Buffer.alloc(8192, 120));
+			}, 5);
+			response.on("close", () => {
+				clearInterval(timer);
+				route.closed = true;
+			});
 		} else if (route.redirect) {
 			response.writeHead(302, { location: route.redirect }).end();
 		} else {
@@ -99,6 +114,13 @@ describe("QrBit.fetchLogo", () => {
 		["WebP", Buffer.from("RIFF\0\0\0\0WEBPVP8 ")],
 		["ICO", ico],
 		["SVG", svg],
+		["an SVG tag", Buffer.from("<svg></svg>")],
+		["an SVG document type", Buffer.from("<!DOCTYPE svg><svg></svg>")],
+		[
+			"an SVG document with a byte order mark",
+			Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), svg]),
+		],
+		["an SVG document with leading space", Buffer.from("  <svg></svg>")],
 	])("recognizes a %s image", async (_, body) => {
 		routes["/image"] = { body };
 		expect(await QrBit.fetchLogo(new URL(`${base}/image`), allowAll)).toEqual(
@@ -112,6 +134,13 @@ describe("QrBit.fetchLogo", () => {
 			"an HTML page with an inline SVG",
 			Buffer.from(`${html("")}<svg viewBox="0 0 1 1"></svg>`),
 		],
+		[
+			"an SVG declaration that does not close",
+			Buffer.from('<?xml version="1.0" <svg>'),
+		],
+		["an SVG document type that does not close", Buffer.from("<!doctype svg")],
+		["an SVG name with no tag end", Buffer.from("<svg")],
+		["an SVG comment that does not close", Buffer.from("<!-- <svg></svg>")],
 	])("does not accept %s as an image", async (_, body) => {
 		routes["/"] = { body };
 		await expect(QrBit.fetchLogo(`${base}/`, allowAll)).rejects.toThrow(
@@ -126,8 +155,11 @@ describe("QrBit.fetchLogo", () => {
 				<link href="/norel.png" sizes="999x999">
 				<link rel="icon">
 				<link rel=icon href=/tiny.png>
-				<link rel='apple-touch-icon' href='/touch.png'>
-				<link rel="icon" sizes="32x32 512x512" href="/big.png">
+				<linkedin rel="icon" sizes="999x999" href="/nope.png">
+				<link rel="icon" href="oops>
+				<link rel='apple-touch-icon' href='/touch.png' >
+				<LINK @ crossorigin rel="icon" href = "/big.png"norel sizes = "64 32x 512x512 16x16" href= >
+				<link
 			`),
 		};
 		for (const path of [
@@ -144,6 +176,7 @@ describe("QrBit.fetchLogo", () => {
 		expect(hits["/touch.png"]).toBeUndefined();
 		expect(hits["/style.css"]).toBeUndefined();
 		expect(hits["/norel.png"]).toBeUndefined();
+		expect(hits["/nope.png"]).toBeUndefined();
 	});
 
 	it("selects an apple-touch-icon before a small icon", async () => {
@@ -231,7 +264,7 @@ describe("QrBit.fetchLogo", () => {
 	});
 
 	it("falls back to /apple-touch-icon.png and then /favicon.ico", async () => {
-		routes["/"] = { body: html("") };
+		routes["/"] = { body: `${html("")}<lin` };
 		routes["/apple-touch-icon.png"] = { body: png };
 		expect(await QrBit.fetchLogo(base, allowAll)).toEqual(png);
 
@@ -251,6 +284,82 @@ describe("QrBit.fetchLogo", () => {
 		).toEqual(ico);
 	});
 
+	it("closes a redirect body and does not keep reading it", async () => {
+		const drip: Route = { redirect: "/logo.png", drip: true };
+		routes["/"] = drip;
+		routes["/logo.png"] = { body: png, delay: 1000 };
+		const pending = QrBit.fetchLogo(base, {
+			...allowAll,
+			maxBytes: png.length,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect(drip.closed).toBe(true);
+		const written = drip.written ?? 0;
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(drip.written).toBe(written);
+		expect(await pending).toEqual(png);
+	});
+
+	it("closes an error body and does not keep reading it", async () => {
+		const drip: Route = { status: 404, drip: true };
+		routes["/"] = { body: html("") };
+		routes["/apple-touch-icon.png"] = drip;
+		routes["/favicon.ico"] = { body: ico, delay: 1000 };
+		const pending = QrBit.fetchLogo(base, allowAll);
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect(drip.closed).toBe(true);
+		const written = drip.written ?? 0;
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(drip.written).toBe(written);
+		expect(await pending).toEqual(ico);
+	});
+
+	it("rejects a long run of empty comments quickly", async () => {
+		routes["/"] = { body: Buffer.from("<!---->".repeat(28)) };
+		routes["/favicon.ico"] = { body: ico };
+		const start = performance.now();
+		expect(await QrBit.fetchLogo(base, { ...allowAll, timeout: 50 })).toEqual(
+			ico,
+		);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+
+	it("reads a long icon tag quickly", async () => {
+		routes["/"] = { body: "<link ".repeat(20_000) };
+		routes["/favicon.ico"] = { body: ico };
+		const start = performance.now();
+		expect(await QrBit.fetchLogo(base, { ...allowAll, timeout: 50 })).toEqual(
+			ico,
+		);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+
+	it("reads a long sizes value quickly", async () => {
+		routes["/"] = {
+			body: html(
+				`<link rel="icon" href="/logo.png" sizes="${"1".repeat(80_000)}">`,
+			),
+		};
+		routes["/logo.png"] = { body: png };
+		const start = performance.now();
+		expect(await QrBit.fetchLogo(base, { ...allowAll, timeout: 50 })).toEqual(
+			png,
+		);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+
+	it("reads a long attribute list quickly", async () => {
+		routes["/"] = {
+			body: html(`<link rel="icon" href="/logo.png" ${"a".repeat(80_000)}>`),
+		};
+		routes["/logo.png"] = { body: png };
+		const start = performance.now();
+		expect(await QrBit.fetchLogo(base, { ...allowAll, timeout: 50 })).toEqual(
+			png,
+		);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+
 	it("ignores a response that takes longer than the timeout", async () => {
 		routes["/"] = { body: png, delay: 500 };
 		routes["/favicon.ico"] = { body: ico };
@@ -265,6 +374,58 @@ describe("QrBit.fetchLogo", () => {
 		).rejects.toThrow(`No logo found for ${base}/nothing/here`);
 		expect(hits["/apple-touch-icon.png"]).toBe(1);
 		expect(hits["/favicon.ico"]).toBe(1);
+	});
+
+	it("reads an icon after a character that grows in lower case", async () => {
+		routes["/"] = {
+			body: html(
+				'<title>\u0130stanbul</title><link rel="icon" href="/brand.png">',
+			),
+		};
+		routes["/brand.png"] = { body: png };
+		expect(await QrBit.fetchLogo(base, allowAll)).toEqual(png);
+		expect(hits["/favicon.ico"]).toBeUndefined();
+	});
+
+	it("reads an icon when a slash follows the tag name", async () => {
+		routes["/"] = { body: html('<link/rel="icon" href="/slash.png">') };
+		routes["/slash.png"] = { body: png };
+		expect(await QrBit.fetchLogo(base, allowAll)).toEqual(png);
+		expect(hits["/favicon.ico"]).toBeUndefined();
+	});
+
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, 4294967296])(
+		"rejects a timeout of %s",
+		async (timeout) => {
+			await expect(
+				QrBit.fetchLogo(base, { ...allowAll, timeout }),
+			).rejects.toThrow(RangeError);
+		},
+	);
+
+	it("returns no logo when the name does not resolve", async () => {
+		const target = "http://qrbit-missing.invalid/logo.png";
+		await expect(QrBit.fetchLogo(target, allowAll)).rejects.toThrow(
+			`No logo found for ${target}`,
+		);
+	});
+
+	it("stops a name lookup that does not answer", async () => {
+		const lookup = vi
+			.spyOn(dns.promises, "lookup")
+			.mockImplementation(
+				() => new Promise<dns.LookupAddress[]>(() => undefined),
+			);
+		const target = "http://slow.example/logo.png";
+		const start = performance.now();
+		try {
+			await expect(
+				QrBit.fetchLogo(target, { ...allowAll, timeout: 30 }),
+			).rejects.toThrow(`No logo found for ${target}`);
+			expect(performance.now() - start).toBeLessThan(500);
+		} finally {
+			lookup.mockRestore();
+		}
 	});
 
 	it("rejects URLs that are not http or https", async () => {
@@ -395,6 +556,30 @@ describe("QrBit.fetchLogo address rule", () => {
 });
 
 describe("QArt codes with a URL image", () => {
+	it("downloads one image when URLs differ only by a fragment", async () => {
+		routes["/logo.png"] = { body: png };
+		const cache = new Cacheable();
+		const first = new QrBit({
+			text: "fragment",
+			cache,
+			qart: {
+				image: new URL(`${base}/logo.png#one`),
+				fetchOptions: allowAll,
+			},
+		});
+		const second = new QrBit({
+			text: "fragment-two",
+			cache,
+			qart: {
+				image: new URL(`${base}/logo.png#two`),
+				fetchOptions: allowAll,
+			},
+		});
+		await first.toSvg();
+		await second.toSvg();
+		expect(hits["/logo.png"]).toBe(1);
+	});
+
 	it("draws the fetched logo and keeps it in the cache", async () => {
 		routes["/"] = { body: html('<link rel="icon" href="/logo.svg">') };
 		routes["/logo.svg"] = { body: svg };
@@ -442,6 +627,20 @@ describe("QArt codes with a URL image", () => {
 		await qr.toSvg();
 		await qr.toSvg();
 		expect(hits["/logo.png"]).toBe(2);
+	});
+
+	it("renders a standard QR code when the image string is not a valid URL", async () => {
+		const errors: string[] = [];
+		const qr = new QrBit({
+			text: "bad url",
+			qart: { image: "http://" },
+		});
+		qr.on("error", (message: string) => errors.push(message));
+		const result = await QrBit.decodeDetailed(await qr.toPng());
+		expect(result.data).toBe("bad url");
+		expect(errors).toEqual([
+			"QArt image could not be loaded: Invalid URL. Proceeding without QArt.",
+		]);
 	});
 
 	it("renders a standard QR code when no logo is found", async () => {

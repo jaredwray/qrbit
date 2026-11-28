@@ -129,8 +129,56 @@ function decodeReferences(value: string): string {
 	);
 }
 
-const svgPattern =
-	/^﻿?\s*(<\?xml[\s\S]*?\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i;
+function isSpace(char: string | undefined): boolean {
+	return char !== undefined && /\s/.test(char);
+}
+
+function skipSpace(text: string, index: number): number {
+	let next = index;
+	while (isSpace(text[next])) {
+		next += 1;
+	}
+	return next;
+}
+
+function hasPrefix(text: string, index: number, prefix: string): boolean {
+	return text.slice(index, index + prefix.length).toLowerCase() === prefix;
+}
+
+/**
+ * Return true when the text starts with an SVG document. Each marker ends at
+ * its own closer, so a long comment cannot make the check slow.
+ */
+function isSvgDocument(text: string): boolean {
+	let index = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+	index = skipSpace(text, index);
+	if (hasPrefix(text, index, "<?xml")) {
+		const end = text.indexOf("?>", index + 5);
+		if (end === -1) {
+			return false;
+		}
+		index = skipSpace(text, end + 2);
+	}
+	while (hasPrefix(text, index, "<!--")) {
+		const end = text.indexOf("-->", index + 4);
+		if (end === -1) {
+			return false;
+		}
+		index = skipSpace(text, end + 3);
+	}
+	if (hasPrefix(text, index, "<!doctype svg")) {
+		const end = text.indexOf(">", index + 13);
+		if (end === -1) {
+			return false;
+		}
+		index = skipSpace(text, end + 1);
+	}
+	if (!hasPrefix(text, index, "<svg")) {
+		return false;
+	}
+	const next = text[index + 4];
+	return next === ">" || isSpace(next);
+}
 
 /**
  * Examine the first bytes of a body and return true if it is a PNG, JPEG,
@@ -144,7 +192,7 @@ function isImage(body: Buffer): boolean {
 		hex === "47494638" ||
 		hex === "00000100" ||
 		(hex === "52494646" && body.subarray(8, 12).toString("latin1") === "WEBP") ||
-		svgPattern.test(body.subarray(0, 1024).toString("utf8"))
+		isSvgDocument(body.subarray(0, 1024).toString("utf8"))
 	);
 }
 
@@ -154,19 +202,150 @@ function isImage(body: Buffer): boolean {
  * `apple-touch-icon` without `sizes` counts as 180 pixels, and other icons
  * without `sizes` count as 16 pixels.
  */
+function isNameChar(char: string): boolean {
+	return char === "-" || char === "_" || /[A-Za-z0-9]/.test(char);
+}
+
+function isDigit(char: string | undefined): boolean {
+	return char !== undefined && char >= "0" && char <= "9";
+}
+
+function isUnquotedEnd(char: string): boolean {
+	return isSpace(char) || char === '"' || char === "'" || char === ">";
+}
+
+/** Read the attributes of one tag. A quote ends at the next same quote. */
+function readAttributes(tag: string): Map<string, string> {
+	const attributes = new Map<string, string>();
+	// The caller passes a tag that starts with "<link".
+	let index = 5;
+	while (index < tag.length && tag[index] !== ">") {
+		while (isSpace(tag[index])) {
+			index += 1;
+		}
+		if (tag[index] === ">") {
+			break;
+		}
+		const nameStart = index;
+		while (index < tag.length && isNameChar(tag[index])) {
+			index += 1;
+		}
+		if (index === nameStart) {
+			index += 1;
+			continue;
+		}
+		const name = tag.slice(nameStart, index).toLowerCase();
+		const afterName = index;
+		while (isSpace(tag[index])) {
+			index += 1;
+		}
+		if (tag[index] !== "=") {
+			if (index === afterName) {
+				index += 1;
+			}
+			continue;
+		}
+		index += 1;
+		while (isSpace(tag[index])) {
+			index += 1;
+		}
+		let value = "";
+		const quote = tag[index];
+		if (quote === '"' || quote === "'") {
+			const end = tag.indexOf(quote, index + 1);
+			if (end === -1) {
+				break;
+			}
+			value = tag.slice(index + 1, end);
+			index = end + 1;
+		} else {
+			const valueStart = index;
+			while (index < tag.length && !isUnquotedEnd(tag[index])) {
+				index += 1;
+			}
+			// An empty value does not replace an earlier value.
+			if (index === valueStart) {
+				continue;
+			}
+			value = tag.slice(valueStart, index);
+		}
+		attributes.set(name, decodeReferences(value));
+	}
+	return attributes;
+}
+
+/** Return the largest `NxN` width in a sizes attribute. */
+function largestSize(sizes: string): number {
+	let largest = 0;
+	let index = 0;
+	while (index < sizes.length) {
+		while (index < sizes.length && !isDigit(sizes[index])) {
+			index += 1;
+		}
+		if (index >= sizes.length) {
+			break;
+		}
+		let value = 0;
+		while (isDigit(sizes[index])) {
+			value = value * 10 + sizes.charCodeAt(index) - 48;
+			index += 1;
+		}
+		if (sizes[index] !== "x" || !isDigit(sizes[index + 1])) {
+			continue;
+		}
+		index += 1;
+		while (isDigit(sizes[index])) {
+			index += 1;
+		}
+		if (value > largest) {
+			largest = value;
+		}
+	}
+	return largest;
+}
+
+/**
+ * Return true when the tag name is "link" in ASCII. Do not map the whole
+ * page to lower case. That map can change the length and move the index.
+ */
+function isAsciiLink(html: string, index: number): boolean {
+	const link = "link";
+	for (let offset = 0; offset < link.length; offset++) {
+		let code = html.charCodeAt(index + 1 + offset);
+		if (code >= 65 && code <= 90) {
+			code += 32;
+		}
+		if (code !== link.charCodeAt(offset)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 function findIcons(html: string, base: URL): URL[] {
 	const icons: Array<{ url: URL; score: number }> = [];
+	let from = 0;
 
-	for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
-		const attributes = new Map<string, string>();
-		for (const match of tag.matchAll(
-			/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g,
-		)) {
-			attributes.set(
-				match[1].toLowerCase(),
-				decodeReferences(match[2] ?? match[3] ?? match[4]),
-			);
+	while (from < html.length) {
+		const start = html.indexOf("<", from);
+		if (start === -1) {
+			break;
 		}
+		if (!isAsciiLink(html, start)) {
+			from = start + 1;
+			continue;
+		}
+		const boundary = html[start + 5];
+		if (boundary !== undefined && /[\w]/.test(boundary)) {
+			from = start + 5;
+			continue;
+		}
+		const end = html.indexOf(">", start + 5);
+		if (end === -1) {
+			break;
+		}
+		const attributes = readAttributes(html.slice(start, end + 1));
+		from = end + 1;
 
 		const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
 		const href = attributes.get("href");
@@ -186,10 +365,7 @@ function findIcons(html: string, base: URL): URL[] {
 		const isSvg =
 			(attributes.get("type") ?? "").includes("svg") ||
 			url.pathname.endsWith(".svg");
-		const largest = Math.max(
-			0,
-			...[...sizes.matchAll(/(\d+)x\d+/g)].map((size) => Number(size[1])),
-		);
+		const largest = largestSize(sizes);
 
 		let score = largest || (touch ? 180 : 16);
 		if (isSvg || sizes.split(/\s+/).includes("any")) {
@@ -216,14 +392,24 @@ async function get(
 	const hostname = url.hostname.replace(/^\[|\]$/g, "");
 	// The time limit also stops a DNS lookup that does not answer.
 	signal.throwIfAborted();
-	const addresses = await Promise.race([
-		dns.promises.lookup(hostname, { all: true }),
-		new Promise<never>((_, reject) => {
-			signal.addEventListener("abort", () => reject(signal.reason), {
-				once: true,
-			});
-		}),
-	]);
+	const addresses = await new Promise<dns.LookupAddress[]>(
+		(resolve, reject) => {
+			const onAbort = () => {
+				reject(signal.reason);
+			};
+			signal.addEventListener("abort", onAbort, { once: true });
+			dns.promises.lookup(hostname, { all: true }).then(
+				(value) => {
+					signal.removeEventListener("abort", onAbort);
+					resolve(value);
+				},
+				(error: unknown) => {
+					signal.removeEventListener("abort", onAbort);
+					reject(error);
+				},
+			);
+		},
+	);
 	for (const { address } of addresses) {
 		if (!allowAddress(address, url)) {
 			throw new BlockedAddressError(url, address);
@@ -251,6 +437,29 @@ async function get(
 	});
 }
 
+/** Stop a response body. Do not keep the socket open. */
+function discard(response: http.IncomingMessage): void {
+	response.on("error", () => undefined);
+	response.destroy(new Error("The response body is discarded"));
+}
+
+/**
+ * Run a download and abort it when the time limit ends or the work returns.
+ */
+function runWithTimeout<T>(
+	timeout: number,
+	run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => {
+		controller.abort();
+	}, timeout);
+	return run(controller.signal).finally(() => {
+		clearTimeout(timer);
+		controller.abort();
+	});
+}
+
 /**
  * Download a URL, and follow up to `redirectLimit` redirects. Returns
  * undefined if a request fails, the status is not 2xx, a redirect goes to a
@@ -275,12 +484,12 @@ async function download(
 			const status = response.statusCode as number;
 			const location = response.headers.location;
 			if (status >= 300 && status < 400 && location) {
-				response.resume();
+				discard(response);
 				current = new URL(location, current);
 				continue;
 			}
 			if (status < 200 || status >= 300) {
-				response.resume();
+				discard(response);
 				return undefined;
 			}
 
@@ -340,14 +549,16 @@ export async function fetchLogo(
 	}
 
 	const timeout = options.timeout ?? 5000;
+	if (!Number.isInteger(timeout) || timeout < 0 || timeout > 4294967295) {
+		throw new RangeError(
+			"The timeout must be an integer from 0 to 4294967295.",
+		);
+	}
 	const maxBytes = options.maxBytes ?? 5 * 1024 * 1024;
 	const allowAddress = options.allowAddress ?? isPublicAddress;
 
-	const page = await download(
-		target,
-		AbortSignal.timeout(timeout),
-		maxBytes,
-		allowAddress,
+	const page = await runWithTimeout(timeout, (signal) =>
+		download(target, signal, maxBytes, allowAddress),
 	);
 	if (page && isImage(page.body)) {
 		return page.body;
@@ -370,20 +581,25 @@ export async function fetchLogo(
 
 	// All icon downloads share one time limit. The loop stops when this
 	// signal aborts, so the next icon does not start.
-	const signal = AbortSignal.timeout(timeout);
-	for (const candidate of candidates) {
-		if (signal.aborted) {
-			break;
+	const icon = await runWithTimeout(timeout, async (signal) => {
+		for (const candidate of candidates) {
+			if (signal.aborted) {
+				break;
+			}
+			const downloaded = await download(
+				candidate,
+				signal,
+				maxBytes,
+				allowAddress,
+			).catch(() => undefined);
+			if (downloaded && isImage(downloaded.body)) {
+				return downloaded.body;
+			}
 		}
-		const icon = await download(
-			candidate,
-			signal,
-			maxBytes,
-			allowAddress,
-		).catch(() => undefined);
-		if (icon && isImage(icon.body)) {
-			return icon.body;
-		}
+		return undefined;
+	});
+	if (icon) {
+		return icon;
 	}
 
 	throw new Error(`No logo found for ${target.href}`);

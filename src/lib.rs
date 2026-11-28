@@ -240,7 +240,11 @@ fn parse_ec_level(level_str: Option<&str>) -> EcLevel {
 }
 
 fn parse_color(color_str: &str) -> napi::Result<[u8; 4]> {
-    if color_str.starts_with('#') && color_str.len() == 7 {
+    // Reject a value that is not ASCII before the byte slices.
+    if color_str.len() == 7
+        && color_str.is_ascii()
+        && color_str.as_bytes()[0] == b'#'
+    {
         let r = u8::from_str_radix(&color_str[1..3], 16)
             .map_err(|_| Error::from_reason("Invalid color format"))?;
         let g = u8::from_str_radix(&color_str[3..5], 16)
