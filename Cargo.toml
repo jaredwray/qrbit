@@ -17,7 +17,7 @@ base64 = "0.23.1"
 resvg = "0.50.0"
 tiny-skia = "0.12"
 napi = "3.16.2"
-napi-derive = "3.6.3"
+napi-derive = "3.7.1"
 quircs = "0.10"
 
 [build-dependencies]
