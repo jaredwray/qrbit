@@ -57,7 +57,7 @@ jobs:
             arch: x64
             target: x86_64-unknown-linux-musl
             triple: linux-x64-musl
-            container: node:22.23.2-alpine3.24@sha256:b6f26b36c8ff49624cfdac716b8ea1138d606df02586a77d364bb5536a634f85
+            container: node:22.23.5-alpine3.24@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
             build_env: alpine
             test: true
           - os: ubuntu-24.04-arm
@@ -214,7 +214,7 @@ jobs:
 
       - name: Build and Test in Alpine
         env:
-          ALPINE_IMAGE: node:22.23.2-alpine3.24@sha256:b6f26b36c8ff49624cfdac716b8ea1138d606df02586a77d364bb5536a634f85
+          ALPINE_IMAGE: node:22.23.5-alpine3.24@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
         run: |
           docker run --rm \
             --env CI \
