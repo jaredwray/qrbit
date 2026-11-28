@@ -1,6 +1,6 @@
 {
 	"name": "Node.js + Rust",
-	"image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.1-24-trixie@sha256:7a81958053c4e3b5b20fa122f7a422d32dd0eebe87a6726f7b14483585ea60fd",
+	"image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.7-24-trixie@sha256:56a7d5570b644ed88c4ab3529f46bd662d656ebe9e73de06076af91a75fa8f3e",
 	"features": {
 		"ghcr.io/devcontainers/features/rust:1": {}
 	},
