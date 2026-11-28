@@ -2,7 +2,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Cacheable } from "cacheable";
+import { Cacheable, createKeyv } from "cacheable";
 import { Hookified, type HookifiedOptions } from "hookified";
 import { type FetchLogoOptions, fetchLogo } from "./fetch-logo.js";
 import {
@@ -51,6 +51,39 @@ const qartLowMatchMessage = (matched: number, target: number) =>
 // Below this fraction of matched modules, the image is too large or too
 // detailed for the QR version.
 const qartMatchWarningRatio = 0.9;
+
+// The default cache keeps 128 entries for one hour.
+const defaultCacheTtl = "1h";
+const defaultCacheSize = 128;
+
+function createDefaultCache(): Cacheable {
+	return new Cacheable({
+		ttl: defaultCacheTtl,
+		primary: createKeyv({
+			ttl: defaultCacheTtl,
+			lruSize: defaultCacheSize,
+		}),
+	});
+}
+
+/**
+ * Return the cache value of an image. A valid URL drops its fragment. A
+ * file path, a buffer, and a string that is not a valid URL stay as they are.
+ */
+function cacheImageValue(image: string | Buffer | URL): string | Buffer {
+	if (Buffer.isBuffer(image)) {
+		return image;
+	}
+	if (
+		typeof image === "string" &&
+		(!/^https?:\/\//i.test(image) || !URL.canParse(image))
+	) {
+		return image;
+	}
+	const url = new URL(typeof image === "string" ? image : image.href);
+	url.hash = "";
+	return url.href;
+}
 
 // A cache key for each address rule of a download, so that a logo that one
 // rule downloads is never used for a different rule. The default rule has a
@@ -229,7 +262,8 @@ export type QrOptions = {
 	 */
 	qart?: QArtOptions;
 	/**
-	 * Caching is enabled by default. You can disable it by setting this option to false. You can also pass
+	 * Caching is enabled by default. The default cache keeps 128 entries for one hour.
+	 * You can disable it by setting this option to false. You can also pass
 	 * a custom Cacheable instance.
 	 * @type {Cacheable | boolean}
 	 * @default true
@@ -262,6 +296,11 @@ export type ValidateOptions = {
 	content?: {
 		type?: "url" | "json" | "text" | "any";
 		allowedHosts?: string[];
+		/**
+		 * Protocols for a url check. Include the colon, such as "https:".
+		 * The default list is "http:" and "https:".
+		 */
+		allowedProtocols?: string[];
 		startsWith?: string;
 		regex?: string;
 	};
@@ -320,13 +359,13 @@ export class QrBit extends Hookified {
 		if (options.cache !== undefined) {
 			// if it is boolean and true then create a new cacheable instance
 			if (options.cache === true) {
-				this._cache = new Cacheable();
+				this._cache = createDefaultCache();
 			} else if (options.cache !== false) {
 				// it is a cacheable instance
 				this._cache = options.cache as Cacheable;
 			}
 		} else {
-			this._cache = new Cacheable();
+			this._cache = createDefaultCache();
 		}
 	}
 
@@ -693,7 +732,7 @@ export class QrBit extends Hookified {
 
 		// The address rule and the size limit decide which downloads are
 		// accepted, so they are part of the key.
-		const cacheKey = `fetch-logo:${addressRuleKey(fetchOptions)}:${fetchOptions?.maxBytes ?? "default"}:${image.href}`;
+		const cacheKey = `fetch-logo:${addressRuleKey(fetchOptions)}:${fetchOptions?.maxBytes ?? "default"}:${cacheImageValue(image)}`;
 		const cached = await cache?.get<Buffer>(cacheKey);
 		if (cached) {
 			return Buffer.from(cached);
@@ -870,8 +909,8 @@ export class QrBit extends Hookified {
 	 */
 	public async toWebp(options?: toOptions): Promise<Buffer> {
 		let result: Buffer;
-		const quality = options?.quality ?? 90;
-		const renderKey = `napi-webp-${quality}`;
+		// Quality does not change the bytes, so every call shares one key.
+		const renderKey = "napi-webp";
 
 		// check the cache
 		const cache = options?.cache !== false ? this._cache : undefined;
@@ -1115,10 +1154,16 @@ export class QrBit extends Hookified {
 		value: string,
 		content: NonNullable<ValidateOptions["content"]>,
 	): boolean {
-		const { type, allowedHosts, startsWith, regex } = content;
+		const { type, allowedHosts, allowedProtocols, startsWith, regex } = content;
 
 		if (type === "url") {
 			const url = new URL(value);
+			const protocols = (allowedProtocols ?? ["http:", "https:"]).map((item) =>
+				item.toLowerCase(),
+			);
+			if (!protocols.includes(url.protocol)) {
+				throw new Error("Protocol not allowed");
+			}
 			if (allowedHosts && !allowedHosts.includes(url.hostname)) {
 				throw new Error("Host not allowed");
 			}
@@ -1177,10 +1222,7 @@ export class QrBit extends Hookified {
 			errorCorrection: this._errorCorrection,
 			qart: this._qart && {
 				...this._qart,
-				image:
-					this._qart.image instanceof URL
-						? this._qart.image.href
-						: this._qart.image,
+				image: cacheImageValue(this._qart.image),
 				fetchOptions: this._qart.fetchOptions && {
 					...this._qart.fetchOptions,
 					allowAddress: addressRuleKey(this._qart.fetchOptions),

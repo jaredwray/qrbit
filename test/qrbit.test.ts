@@ -211,6 +211,25 @@ describe("Error Handling", () => {
 		await expect(qr.toSvg()).rejects.toThrow();
 	});
 
+	it("rejects a non-ASCII color instead of stopping the process", async () => {
+		const logo = fs.readFileSync("test/fixtures/test_logo_small.png");
+		const qr = new QrBit({
+			text: "color",
+			logo,
+			backgroundColor: "#你好",
+		});
+		await expect(qr.toSvg()).rejects.toThrow("Color must be in #RRGGBB format");
+	});
+
+	it("rejects text that cannot fit in a QR code before it builds a large graph", async () => {
+		const qr = new QrBit({ text: "0A".repeat(50_000), cache: false });
+		const start = performance.now();
+		await expect(qr.toSvg()).rejects.toThrow(
+			"The amount of data is too big to be stored in a QR Code",
+		);
+		expect(performance.now() - start).toBeLessThan(200);
+	});
+
 	it("should handle empty text", () => {
 		expect(() => new QrBit({ text: "" })).not.toThrow();
 	});
@@ -358,6 +377,22 @@ describe("Caching", () => {
 
 		expect(qr.cache).toBeDefined();
 		expect(qr.cache).toBeInstanceOf(Cacheable);
+		expect(qr.cache?.ttl).toBe("1h");
+	});
+
+	it("drops the oldest default cache entry after 128 codes", async () => {
+		const qr = new QrBit({ text: "seed" });
+		expect(qr.cache?.ttl).toBe("1h");
+		const first = await qr.generateCacheKey("native-svg");
+		await qr.toSvg();
+		for (let index = 0; index < 128; index++) {
+			qr.text = `seed-${index}`;
+			await qr.toSvg();
+		}
+		expect(await qr.cache?.has(first)).toBe(false);
+		expect(await qr.cache?.has(await qr.generateCacheKey("native-svg"))).toBe(
+			true,
+		);
 	});
 
 	it("should be able to set caching to Cacheable", async () => {
@@ -1359,6 +1394,35 @@ describe("QrBit Validate Edge Cases", () => {
 		const png = await qr.toPng();
 		const result = await QrBit.validate(png, {
 			content: { type: "text" },
+		});
+		expect(result.valid).toBe(true);
+	});
+
+	it.each([
+		"javascript:alert(1)",
+		"javascript://example.com/%0avoid(0)",
+		"file://example.com/etc/hosts",
+		"ftp://example.com/file",
+	])("rejects %s when the content type is url", async (text) => {
+		const qr = new QrBit({ text });
+		const png = await qr.toPng();
+		const result = await QrBit.validate(png, {
+			content: { type: "url", allowedHosts: ["example.com"] },
+		});
+		expect(result.valid).toBe(false);
+		expect(result.error).toBe("Protocol not allowed");
+	});
+
+	it("allows a protocol when the caller lists it", async () => {
+		const text = "file://example.com/etc/hosts";
+		const qr = new QrBit({ text });
+		const png = await qr.toPng();
+		const result = await QrBit.validate(png, {
+			content: {
+				type: "url",
+				allowedHosts: ["example.com"],
+				allowedProtocols: ["FILE:"],
+			},
 		});
 		expect(result.valid).toBe(true);
 	});

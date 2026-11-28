@@ -260,7 +260,7 @@ interface QrOptions {
   foregroundColor?: string;        // Foreground color (default: "#000000")
   errorCorrection?: ECLevel;       // "L"|"M"|"Q"|"H"|"Low"|"Medium"|"Quartile"|"High" (default: "M")
   qart?: QArtOptions;              // Draw an image with the data modules (default: undefined)
-  cache?: Cacheable | boolean;     // Caching configuration (default: true)
+  cache?: Cacheable | boolean;     // Caching configuration (default: true, 128 entries for one hour)
 }
 
 interface QArtOptions {
@@ -415,7 +415,7 @@ qr.qart = { image: "./logo.png", version: 16, sizeRatio: 0.6, style: "rounded" }
 ```
 
 ### cache
-Get or set the cache instance for performance optimization.
+Get or set the cache instance for performance optimization. The default cache keeps 128 entries for one hour. A URL fragment is not part of a QArt image cache key.
 
 ```javascript
 import { Cacheable } from 'cacheable';
@@ -575,7 +575,7 @@ Generate WebP QR code with optional caching. Uses high-performance SVG to WebP c
 
 **Parameters:**
 - `options.cache?: boolean` - Whether to use caching (default: true)
-- `options.quality?: number` - Reserved for future lossy WebP support
+- `options.quality?: number` - Reserved for future lossy WebP support. The cache does not store a separate entry for each quality value.
 
 **Returns:** Promise<Buffer> - The WebP buffer
 
@@ -597,7 +597,7 @@ Generate WebP QR code and save it to a file. Creates directories if they don't e
 **Parameters:**
 - `filePath: string` - The file path where to save the WebP
 - `options.cache?: boolean` - Whether to use caching (default: true)
-- `options.quality?: number` - Reserved for future lossy WebP support
+- `options.quality?: number` - Reserved for future lossy WebP support. The cache does not store a separate entry for each quality value.
 
 **Returns:** Promise<void>
 

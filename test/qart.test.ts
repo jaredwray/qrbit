@@ -741,17 +741,23 @@ describe("QArt codes", () => {
 	});
 
 	it("gives the same cache key for URL images with the same address", async () => {
+		const image = new URL("https://example.com/logo.png#one");
 		const first = new QrBit({
 			text,
-			qart: { image: new URL("https://example.com/") },
+			qart: { image },
 		});
 		const second = new QrBit({
 			text,
-			qart: { image: new URL("https://example.com/") },
+			qart: { image: new URL("https://example.com/logo.png#two") },
 		});
-		expect(await first.generateCacheKey("napi-qart-svg")).toBe(
-			await second.generateCacheKey("napi-qart-svg"),
-		);
+		const asString = new QrBit({
+			text,
+			qart: { image: "https://example.com/logo.png#three" },
+		});
+		const key = await first.generateCacheKey("napi-qart-svg");
+		expect(await second.generateCacheKey("napi-qart-svg")).toBe(key);
+		expect(await asString.generateCacheKey("napi-qart-svg")).toBe(key);
+		expect(image.hash).toBe("#one");
 	});
 
 	it("gets and sets the QArt options", () => {
