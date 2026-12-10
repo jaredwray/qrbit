@@ -142,7 +142,7 @@ jobs:
 
       - name: Build and Test in Alpine
         env:
-          ALPINE_IMAGE: node:22.24.0-alpine3.24@sha256:9a1e71eee43e2ab9b4dfaabccde7bb35bc06168d81c00aaf2a7002a375f6d43b
+          ALPINE_IMAGE: node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75
         run: |
           docker run --rm \
             --env CI \
