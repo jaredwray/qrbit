@@ -20,6 +20,7 @@ jobs:
         with:
           mode: firewall-free
           firewall-version: "1.16.1"
+          shims: "false"
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -124,6 +125,7 @@ jobs:
         with:
           mode: firewall-free
           firewall-version: "1.16.1"
+          shims: "false"
 
       - name: Install Socket Firewall (musl)
         if: matrix.build_env == 'alpine'
@@ -198,6 +200,7 @@ jobs:
         with:
           mode: firewall-free
           firewall-version: "1.16.1"
+          shims: "false"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
@@ -281,6 +284,7 @@ jobs:
         with:
           mode: firewall-free
           firewall-version: "1.16.1"
+          shims: "false"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm

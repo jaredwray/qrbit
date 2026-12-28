@@ -26,6 +26,7 @@ jobs:
         with:
           mode: firewall-free
           firewall-version: "1.16.1"
+          shims: "false"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
