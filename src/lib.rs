@@ -493,7 +493,7 @@ fn render_svg_to_pixmap(
     options.image_rendering = usvg::ImageRendering::OptimizeQuality;
     options.default_size = usvg::Size::from_wh(200.0, 200.0).unwrap();
 
-    let tree = usvg::Tree::from_str(svg_content, &options)
+    let tree = usvg::Tree::from_str(svg_content, &options, &usvg::Resolvers::default())
         .map_err(|e| Error::from_reason(format!("Failed to parse SVG: {}", e)))?;
 
     // Default to 2x supersampling when no explicit dimensions are given. When

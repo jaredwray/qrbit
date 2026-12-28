@@ -225,14 +225,15 @@ fn render_samples(image_bytes: &[u8], px: u32) -> Result<Vec<[f32; 4]>, String> 
     use resvg::{tiny_skia, usvg};
     // The image can come from an untrusted website, so it must not read
     // local files. Only images embedded as data URLs resolve.
-    let options = usvg::Options {
-        image_href_resolver: usvg::ImageHrefResolver {
+    let options = usvg::Options::default();
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
             resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-            resolve_string: Box::new(|_, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        ..usvg::Options::default()
+        ..usvg::Resolvers::default()
     };
-    let tree = usvg::Tree::from_data(image_bytes, &options)
+    let tree = usvg::Tree::from_data(image_bytes, &options, &resolvers)
         .map_err(|_| "Unsupported QArt image format".to_string())?;
     let size = tree.size();
     let scale = (px as f32 / size.width()).min(px as f32 / size.height());
