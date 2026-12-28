@@ -96,6 +96,6 @@
 	},
 	"dependencies": {
 		"cacheable": "^2.6.0",
-		"hookified": "^3.0.3"
+		"hookified": "^3.3.0"
 	}
 }
