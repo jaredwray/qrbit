@@ -28,10 +28,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Socket Firewall
-        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
         with:
           mode: firewall-free
-          firewall-version: "1.16.0"
+          firewall-version: "1.16.1"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
@@ -39,7 +39,7 @@ jobs:
 
       # Setup Node
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -75,10 +75,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Socket Firewall
-        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
         with:
           mode: firewall-free
-          firewall-version: "1.16.0"
+          firewall-version: "1.16.1"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
@@ -86,7 +86,7 @@ jobs:
 
       # Setup Node
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -121,10 +121,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Socket Firewall
-        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
         with:
           mode: firewall-free
-          firewall-version: "1.16.0"
+          firewall-version: "1.16.1"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
@@ -132,7 +132,7 @@ jobs:
 
       # Setup Node
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -165,10 +165,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Socket Firewall
-        uses: SocketDev/action@ba6de6cc0565af1f42295590380973573297e31f # v1.3.2
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
         with:
           mode: firewall-free
-          firewall-version: "1.16.0"
+          firewall-version: "1.16.1"
 
       # Setup pnpm (version is read from the packageManager field in package.json)
       - name: Install pnpm
@@ -176,7 +176,7 @@ jobs:
 
       # Setup Node
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -215,7 +215,7 @@ jobs:
           persist-credentials: false
 
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
