@@ -209,7 +209,7 @@ importers:
         version: 2.0.0(debug@4.4.3)
       '@monstermann/tinybench-pretty-printer':
         specifier: ^0.3.0
-        version: 0.3.0(tinybench@6.2.0)
+        version: 0.3.0(tinybench@6.2.5)
       '@napi-rs/cli':
         specifier: ^3.12.0
         version: 3.12.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(@types/node@24.19.5)
@@ -229,8 +229,8 @@ importers:
         specifier: ^6.1.6
         version: 6.1.6
       tinybench:
-        specifier: ^6.2.0
-        version: 6.2.0
+        specifier: ^6.2.5
+        version: 6.2.5
       tsdown:
         specifier: ^0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
@@ -1920,10 +1920,6 @@ packages:
     resolution: {integrity: sha512-iq6eVVI64nQQTRYq2KtEg2d2uU7LElhTJwsH4YzIHZshxlgZms/wIc4VoDQTlG/IvVIrBKG06CrZnp0qv7hkcQ==}
     engines: {node: '>=12'}
 
-  tinybench@6.2.0:
-    resolution: {integrity: sha512-78U2TlB2CnVenajOFzf3BKSm0J6oz5L0NV7g32LCPccvYc0lbWvys4d3uUUCS2B1N8PAf2+aekR8i1KbC3HO7Q==}
-    engines: {node: '>=20.0.0'}
-
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -2465,11 +2461,11 @@ snapshots:
       picocolors: 1.1.1
       string-width: 7.2.0
 
-  '@monstermann/tinybench-pretty-printer@0.3.0(tinybench@6.2.0)':
+  '@monstermann/tinybench-pretty-printer@0.3.0(tinybench@6.2.5)':
     dependencies:
       '@monstermann/tables': 0.0.0
       picocolors: 1.1.1
-      tinybench: 6.2.0
+      tinybench: 6.2.5
 
   '@napi-rs/cli@3.12.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(@types/node@24.19.5)':
     dependencies:
@@ -3406,8 +3402,6 @@ snapshots:
   strip-ansi@7.1.0:
     dependencies:
       ansi-regex: 6.2.0
-
-  tinybench@6.2.0: {}
 
   tinybench@6.2.5: {}
 
